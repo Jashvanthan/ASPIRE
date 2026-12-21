@@ -156,8 +156,6 @@ def create_app(env: str = None) -> Flask:
     app.logger.info("Blueprints registered.")
 
     # ── Role Selector Routes ──────────────────────────────────────────────────
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "REDACTED_SECRET_KEY")
-
     from flask import session, redirect, request
 
     @app.route("/set_role/<role>")

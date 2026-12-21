@@ -6,6 +6,7 @@ Supports Development and Production modes via environment variable.
 """
 
 import os
+import secrets
 from pathlib import Path
 
 # ─── Base Paths ───────────────────────────────────────────────────────────────
@@ -30,7 +31,7 @@ class Config:
     """Base configuration shared across all environments."""
 
     # ── Flask ─────────────────────────────────────────────────────────────────
-    SECRET_KEY: str = os.environ.get("SECRET_KEY", "REDACTED_SECRET_KEY")
+    SECRET_KEY: str = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     DEBUG: bool = False
     TESTING: bool = False
 

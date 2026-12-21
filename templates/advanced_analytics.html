@@ -1,138 +1,425 @@
 {% extends "base.html" %}
 
-{% block title %}SmartAIAttend - Advanced Analytics{% endblock %}
+{% block title %}Advanced Analytics{% endblock %}
+{% block breadcrumb %}Advanced Analytics{% endblock %}
 
 {% block head_extra %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<style>
-  .risk-critical { background-color: #ef4444; color: white; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.85rem; }
-  .risk-high { background-color: #f97316; color: white; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.85rem; }
-  .risk-medium { background-color: #eab308; color: white; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.85rem; }
-  .risk-low { background-color: #10b981; color: white; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.85rem; }
-</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/advanced_analytics.css') }}" />
 {% endblock %}
 
 {% block content %}
-<div class="row mb-4">
-  <div class="col-12 d-flex justify-content-between align-items-center">
-    <div>
-      <h2><i class="bi bi-bar-chart-line-fill text-primary me-2"></i>Advanced Analytics (Phase 5)</h2>
-      <p class="text-muted mb-0">Drill-down: Batch → Year → Department</p>
+<div class="aa-page">
+
+  <!-- ── Page Header ─────────────────────────────────────────────────────── -->
+  <div class="aa-header">
+    <div class="aa-title-group">
+      <h1>
+        <span class="aa-title-icon"><i class="bi bi-bar-chart-line-fill"></i></span>
+        Advanced Analytics
+      </h1>
+      <p class="aa-subtitle">
+        Statistical overview, risk distribution, and attendance trends
+        <span class="aa-scope-pill" id="scopePill">
+          <i class="bi bi-funnel-fill"></i> All Students
+        </span>
+      </p>
     </div>
-    <div>
-      <a href="/api/advanced-analytics/export" id="exportBtn" class="btn btn-outline-success">
-        <i class="bi bi-file-earmark-excel-fill me-1"></i> Export CSV
+    <div class="aa-header-actions">
+      <button type="button" id="refreshBtn" class="aa-btn-soft" title="Refresh analytics">
+        <i class="bi bi-arrow-clockwise" id="refreshIcon"></i> Refresh
+      </button>
+      <a href="/api/advanced-analytics/export" id="exportBtn" class="aa-btn-export">
+        <i class="bi bi-download"></i> Export CSV
       </a>
     </div>
   </div>
-</div>
 
-<!-- Filters -->
-<div class="card glass-card mb-4">
-  <div class="card-body">
-    <div class="row align-items-end">
+  <!-- ── Filter Bar ──────────────────────────────────────────────────────── -->
+  <div class="aa-card aa-filter-bar">
+    <div class="row g-3 align-items-end">
       <div class="col-md-3">
-        <label class="form-label text-muted">1. Batch</label>
-        <select id="filterBatch" class="form-select border-secondary">
+        <label class="aa-filter-label" for="filterBatch">
+          <i class="bi bi-collection"></i> Batch
+        </label>
+        <select id="filterBatch" class="form-select">
           <option value="">All Batches</option>
         </select>
       </div>
       <div class="col-md-3">
-        <label class="form-label text-muted">2. Academic Year</label>
-        <select id="filterYear" class="form-select border-secondary" disabled>
+        <label class="aa-filter-label" for="filterYear">
+          <i class="bi bi-calendar3"></i> Academic Year
+        </label>
+        <select id="filterYear" class="form-select">
           <option value="">All Years</option>
         </select>
       </div>
-      <div class="col-md-3">
-        <label class="form-label text-muted">3. Department</label>
-        <select id="filterDept" class="form-select border-secondary" disabled>
+      <div class="col-md-4">
+        <label class="aa-filter-label" for="filterDept">
+          <i class="bi bi-building"></i> Department
+        </label>
+        <select id="filterDept" class="form-select">
           <option value="">All Departments</option>
         </select>
       </div>
-      <div class="col-md-3">
-        <button id="resetBtn" class="btn btn-outline-danger w-100">Reset Filters</button>
+      <div class="col-md-2">
+        <button type="button" id="resetBtn" class="aa-btn-reset">
+          <i class="bi bi-x-circle me-1"></i> Reset
+        </button>
       </div>
     </div>
   </div>
-</div>
 
-<div id="loadingIndicator" class="text-center my-5 d-none">
-  <div class="spinner-border text-primary" role="status">
-    <span class="visually-hidden">Loading...</span>
-  </div>
-  <p class="text-muted mt-2">Crunching the numbers...</p>
-</div>
-
-<div id="dashboardContent">
-  <!-- KPIs -->
-  <div class="row mb-4">
-    <div class="col-md-3"><div class="card glass-card text-center"><div class="card-body"><h5 class="text-muted">Total Students</h5><h2 class="text-primary" id="kpiTotal">-</h2></div></div></div>
-    <div class="col-md-3"><div class="card glass-card text-center"><div class="card-body"><h5 class="text-muted">Overall Attendance</h5><h2 class="text-info" id="kpiAttPct">-</h2></div></div></div>
-    <div class="col-md-3"><div class="card glass-card text-center"><div class="card-body"><h5 class="text-muted">Present Today</h5><h2 class="text-success" id="kpiPresent">-</h2></div></div></div>
-    <div class="col-md-3"><div class="card glass-card text-center"><div class="card-body"><h5 class="text-muted">Absent Today</h5><h2 class="text-danger" id="kpiAbsent">-</h2></div></div></div>
+  <!-- ── Error Banner ────────────────────────────────────────────────────── -->
+  <div id="errorBanner" class="aa-error-banner d-none" role="alert">
+    <i class="bi bi-exclamation-triangle-fill"></i>
+    <span id="errorMessage">No data found for the selected filters.</span>
   </div>
 
-  <!-- AI Insights & Predictions -->
-  <div class="row mb-4">
-    <div class="col-md-6">
-      <div class="card glass-card h-100 border-info">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0 text-info"><i class="bi bi-lightbulb me-2"></i>AI Insights</h5></div>
-        <div class="card-body">
-          <ul id="insightsList" class="text-dark"></ul>
+  <!-- ── Loading State ───────────────────────────────────────────────────── -->
+  <div id="loadingIndicator" class="aa-card aa-loading-overlay d-none">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <span class="small fw-semibold">Calculating statistical summary…</span>
+  </div>
+
+  <!-- ── Main Dashboard Content ──────────────────────────────────────────── -->
+  <div id="dashboardContent">
+
+    <!-- Primary KPI Cards -->
+    <div class="aa-kpi-grid">
+      <div class="aa-card aa-kpi-card" style="--kpi-accent: linear-gradient(90deg,#4f46e5,#8b5cf6); --kpi-icon-bg: rgba(79,70,229,0.1); --kpi-icon-fg: #4f46e5;">
+        <div class="aa-kpi-top">
+          <span class="aa-kpi-label">Total Students</span>
+          <span class="aa-kpi-icon"><i class="bi bi-people-fill"></i></span>
+        </div>
+        <div class="aa-kpi-value-row">
+          <span class="aa-kpi-value" id="kpiTotal">—</span>
+          <span class="aa-trend-pill aa-trend-stable" id="kpiWorkingDays">0 sessions</span>
+        </div>
+        <div class="aa-kpi-meta">
+          <i class="bi bi-check2-all text-primary"></i>
+          <span id="kpiTotalPresents">0 total check-ins recorded</span>
+        </div>
+      </div>
+
+      <div class="aa-card aa-kpi-card" style="--kpi-accent: linear-gradient(90deg,#0ea5e9,#0284c7); --kpi-icon-bg: rgba(14,165,233,0.12); --kpi-icon-fg: #0284c7;">
+        <div class="aa-kpi-top">
+          <span class="aa-kpi-label">Overall Attendance</span>
+          <span class="aa-kpi-icon"><i class="bi bi-pie-chart-fill"></i></span>
+        </div>
+        <div class="aa-kpi-value-row">
+          <span class="aa-kpi-value" id="kpiAttPct">—</span>
+          <span class="aa-trend-pill aa-trend-stable" id="kpiTrendPill">—</span>
+        </div>
+        <div class="aa-kpi-progress">
+          <div class="aa-kpi-progress-bar" id="kpiAttBar" style="width: 0%; background: linear-gradient(90deg,#0ea5e9,#4f46e5);"></div>
+        </div>
+      </div>
+
+      <div class="aa-card aa-kpi-card" style="--kpi-accent: linear-gradient(90deg,#10b981,#059669); --kpi-icon-bg: rgba(16,185,129,0.12); --kpi-icon-fg: #059669;">
+        <div class="aa-kpi-top">
+          <span class="aa-kpi-label">Present Today</span>
+          <span class="aa-kpi-icon"><i class="bi bi-person-check-fill"></i></span>
+        </div>
+        <div class="aa-kpi-value-row">
+          <span class="aa-kpi-value" id="kpiPresent">—</span>
+          <span class="aa-trend-pill aa-trend-stable" id="kpiAbsentPill">0 absent</span>
+        </div>
+        <div class="aa-kpi-meta">
+          <i class="bi bi-clock text-warning"></i>
+          <span id="kpiLateMeta">0 late arrivals today</span>
+        </div>
+      </div>
+
+      <div class="aa-card aa-kpi-card" style="--kpi-accent: linear-gradient(90deg,#ef4444,#f97316); --kpi-icon-bg: rgba(239,68,68,0.12); --kpi-icon-fg: #dc2626;">
+        <div class="aa-kpi-top">
+          <span class="aa-kpi-label">At-Risk (&lt; 75%)</span>
+          <span class="aa-kpi-icon"><i class="bi bi-shield-exclamation"></i></span>
+        </div>
+        <div class="aa-kpi-value-row">
+          <span class="aa-kpi-value" id="kpiAtRisk">—</span>
+          <span class="aa-trend-pill aa-trend-down" id="kpiAtRiskPct">0%</span>
+        </div>
+        <div class="aa-kpi-meta">
+          <i class="bi bi-exclamation-circle text-danger"></i>
+          <span id="kpiRiskSplit">0 critical · 0 high risk</span>
         </div>
       </div>
     </div>
-    <div class="col-md-6">
-      <div class="card glass-card h-100 border-warning">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0 text-warning"><i class="bi bi-graph-up-arrow me-2"></i>AI Predictions</h5></div>
-        <div class="card-body">
-          <ul id="predictionsList" class="text-dark"></ul>
-        </div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Charts -->
-  <div class="row mb-4">
-    <div class="col-md-8">
-      <div class="card glass-card h-100">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0">Daily Trend (Last 14 Days)</h5></div>
-        <div class="card-body"><canvas id="dailyTrendChart" style="max-height: 250px;"></canvas></div>
+    <!-- Descriptive Statistical Summary Strip -->
+    <div class="aa-card aa-stats-strip">
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Mean</span>
+        <span class="aa-stat-cell-value" id="statMean">—</span>
+        <span class="aa-stat-cell-hint">Avg per student</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Median</span>
+        <span class="aa-stat-cell-value" id="statMedian">—</span>
+        <span class="aa-stat-cell-hint">50th percentile</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Std Dev (σ)</span>
+        <span class="aa-stat-cell-value" id="statStdDev">—</span>
+        <span class="aa-stat-cell-hint">Spread / variance</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Min – Max</span>
+        <span class="aa-stat-cell-value" id="statRange">—</span>
+        <span class="aa-stat-cell-hint">Observed range</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">IQR (Q1–Q3)</span>
+        <span class="aa-stat-cell-value" id="statIQR">—</span>
+        <span class="aa-stat-cell-hint">Middle 50%</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Punctuality</span>
+        <span class="aa-stat-cell-value" id="statPunctuality">—</span>
+        <span class="aa-stat-cell-hint" id="statPunctualityHint">By 09:00</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Avg Confidence</span>
+        <span class="aa-stat-cell-value" id="statConfidence">—</span>
+        <span class="aa-stat-cell-hint">Match score</span>
+      </div>
+      <div class="aa-stat-cell">
+        <span class="aa-stat-cell-label">Avg Duration</span>
+        <span class="aa-stat-cell-value" id="statDuration">—</span>
+        <span class="aa-stat-cell-hint">Time tracked</span>
       </div>
     </div>
-    <div class="col-md-4">
-      <div class="card glass-card h-100">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0">Monthly Present</h5></div>
-        <div class="card-body"><canvas id="monthlyTrendChart" style="max-height: 250px;"></canvas></div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Class Data & Risk -->
-  <div class="row mb-4">
-    <div class="col-md-6">
-      <div class="card glass-card h-100">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0">Class-wise Breakdown</h5></div>
-        <div class="card-body overflow-auto" style="max-height: 350px;">
-          <table class="table table-hover table-sm border">
-            <thead class="table-light"><tr><th>Class</th><th>Students</th><th>Present Today</th><th>Attendance %</th></tr></thead>
-            <tbody id="classTableBody"></tbody>
-          </table>
+    <!-- Insights & Forecasts -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-6">
+        <div class="aa-card aa-insight-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-lightbulb-fill text-info"></i>Key Insights</h2>
+              <p class="aa-card-sub">Automated highlights from current statistics</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <ul id="insightsList" class="aa-insight-list"></ul>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="aa-card aa-forecast-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-graph-up-arrow text-warning"></i>Forecasts &amp; Risk Signals</h2>
+              <p class="aa-card-sub">Moving-average projections and detention flags</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <ul id="predictionsList" class="aa-insight-list"></ul>
+          </div>
         </div>
       </div>
     </div>
-    <div class="col-md-6">
-      <div class="card glass-card h-100">
-        <div class="card-header bg-transparent border-0"><h5 class="mb-0 text-danger">Student Risk Categorization</h5></div>
-        <div class="card-body overflow-auto" style="max-height: 350px;">
-          <table class="table table-hover table-sm border">
-            <thead class="table-light"><tr><th>Student</th><th>ID</th><th>Attendance %</th><th>Risk</th></tr></thead>
-            <tbody id="riskTableBody"></tbody>
-          </table>
+
+    <!-- Charts Row 1: Daily Combo Trend + Risk Donut -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-8">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-calendar-range text-primary"></i>Daily Attendance Trend</h2>
+              <p class="aa-card-sub">Last 14 recorded sessions · Present/Absent bars with attendance rate overlay</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-chart-wrap" id="dailyTrendWrap">
+              <canvas id="dailyTrendChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-shield-fill-check text-danger"></i>Risk Distribution</h2>
+              <p class="aa-card-sub">Cohort segmented by attendance band</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-donut-wrap">
+              <canvas id="riskDonutChart"></canvas>
+              <div class="aa-donut-center">
+                <div class="aa-donut-center-val" id="riskDonutTotal">0</div>
+                <div class="aa-donut-center-lbl">Students</div>
+              </div>
+            </div>
+            <div class="aa-risk-legend" id="riskLegend"></div>
+          </div>
         </div>
       </div>
     </div>
-  </div>
+
+    <!-- Charts Row 2: Histogram + Day-of-Week + Monthly Trend -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-4">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-distribute-horizontal text-primary"></i>Attendance Distribution</h2>
+              <p class="aa-card-sub">Student count per percentage bin</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-chart-wrap aa-chart-wrap--sm">
+              <canvas id="histogramChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-calendar-week text-info"></i>Day-of-Week Pattern</h2>
+              <p class="aa-card-sub">Average attendance % by weekday</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-chart-wrap aa-chart-wrap--sm">
+              <canvas id="weekdayChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-graph-up text-success"></i>Monthly Attendance Rate</h2>
+              <p class="aa-card-sub">Rate trend over recent months</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-chart-wrap aa-chart-wrap--sm">
+              <canvas id="monthlyTrendChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Breakdown & Student Risk Table -->
+    <div class="row g-3 mb-4">
+      <div class="col-lg-5">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-diagram-3-fill text-primary"></i>Group Breakdown</h2>
+              <p class="aa-card-sub">Performance by class section or department</p>
+            </div>
+            <div class="aa-seg-tabs" role="tablist">
+              <button type="button" class="aa-seg-btn active" id="tabClassBtn">Class</button>
+              <button type="button" class="aa-seg-btn" id="tabDeptBtn">Department</button>
+            </div>
+          </div>
+          <div class="aa-card-body p-0">
+            <div class="aa-table-wrap">
+              <table class="aa-table">
+                <thead id="groupTableHead">
+                  <tr>
+                    <th>Class</th>
+                    <th class="text-center">Students</th>
+                    <th class="text-center">Today</th>
+                    <th style="min-width:140px;">Attendance %</th>
+                  </tr>
+                </thead>
+                <tbody id="groupTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-people text-danger"></i>Student Risk &amp; Attendance</h2>
+              <p class="aa-card-sub">Filter by risk level, search, or click column headers to sort</p>
+            </div>
+            <div class="aa-search-box">
+              <i class="bi bi-search"></i>
+              <input type="text" id="studentSearch" placeholder="Search name or ID…" />
+            </div>
+          </div>
+          <div class="px-3 pt-2 pb-2 border-bottom" style="border-color: #f1f5f9 !important;">
+            <div class="aa-pill-group" id="riskFilterPills">
+              <button type="button" class="aa-filter-pill active" data-risk="all">All</button>
+              <button type="button" class="aa-filter-pill" data-risk="critical">Critical</button>
+              <button type="button" class="aa-filter-pill" data-risk="high">High</button>
+              <button type="button" class="aa-filter-pill" data-risk="medium">Medium</button>
+              <button type="button" class="aa-filter-pill" data-risk="low">Low</button>
+            </div>
+          </div>
+          <div class="aa-card-body p-0">
+            <div class="aa-table-wrap">
+              <table class="aa-table">
+                <thead>
+                  <tr>
+                    <th class="sortable" data-sort="name">Student <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                    <th>ID</th>
+                    <th>Class</th>
+                    <th class="text-center">Days</th>
+                    <th class="sortable" data-sort="pct" style="min-width:130px;">Attendance <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                    <th>Risk</th>
+                  </tr>
+                </thead>
+                <tbody id="riskTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboards -->
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-trophy-fill text-warning"></i>Top Performers</h2>
+              <p class="aa-card-sub">Highest attendance consistency in current scope</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-leader-list" id="topLeaderboard"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="aa-card h-100">
+          <div class="aa-card-head">
+            <div>
+              <h2 class="aa-card-title"><i class="bi bi-exclamation-diamond-fill text-danger"></i>Needs Attention</h2>
+              <p class="aa-card-sub">Lowest attendance rates requiring outreach</p>
+            </div>
+          </div>
+          <div class="aa-card-body">
+            <div class="aa-leader-list" id="bottomLeaderboard"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /dashboardContent -->
 </div>
 {% endblock %}
 

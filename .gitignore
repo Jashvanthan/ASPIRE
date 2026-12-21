@@ -1,9 +1,13 @@
-# Environment and IDE
+# Environment and Secrets
 .env
+.env.*
+!.env.example
+*.env
 .idea/
 .vscode/
 __pycache__/
 *.pyc
+*.pyo
 
 # Virtual Environment
 .venv/
@@ -11,11 +15,23 @@ venv/
 ENV/
 
 # Databases and Local Storage
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
 database/*.db
 database/*.sqlite3
+!database/.gitkeep
 
-# Uploads & User Data
-uploads/
+# Uploads & User Biometric / Security Data
+uploads/*
+!uploads/.gitkeep
+!uploads/face_images/.gitkeep
+!uploads/embeddings/.gitkeep
+!uploads/security_snapshots/.gitkeep
+!uploads/unknown_faces/.gitkeep
 datasets/
 
 # AI Models (large binaries)
@@ -24,5 +40,6 @@ models/
 *.onnx
 
 # Logs
-logs/
+logs/*
+!logs/.gitkeep
 *.log
